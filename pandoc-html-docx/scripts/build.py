@@ -8,6 +8,7 @@
      HTML reader 解析成原生表格（保留 colspan/rowspan）；脚注、公式、custom-style、
      交叉引用、citeproc 均按 Markdown 原生处理
   2. docx_layout 后处理：封面垂直居中、目录/正文分页、表格通栏 + 智能列宽、灰表头居中
+  2b.（可选）用户 finalize hook：增量 OOXML 微调（--finalize / 环境变量 PANDOC_FINALIZE）
   3. inspect_docx 校验：XML 良构、无重复属性、合并单元格数量与源文件一致
   4. （默认）同时输出 HTML 预览稿，便于浏览器里核对表格
   5. 原子写入目标文件（失败不会留下半成品；Word 占用文件时给出提示）
@@ -34,6 +35,8 @@ from inspect_docx import inspect, summarize  # noqa: E402
 from lint_md import lint_file  # noqa: E402
 from ooxml import check_zip_names, repack_forward_slashes  # noqa: E402
 from table_fit import inject_html_colgroups  # noqa: E402
+from finalize import run_finalize  # noqa: E402
+from devpython import prefer_venv  # noqa: E402
 
 SKILL_ROOT = SCRIPTS.parent
 DEFAULT_REF = SKILL_ROOT / "reference.docx"
@@ -158,11 +161,23 @@ def build_preview_html(pandoc: str, source: Path, out_html: Path, css: Path,
 
 
 # ------------------------------------------------------------------ build
+def _resolve_finalize_context(finalize_context: Path | dict | None) -> dict | None:
+    if finalize_context is None:
+        return None
+    if isinstance(finalize_context, dict):
+        return finalize_context
+    path = Path(finalize_context)
+    from render_md import load_data_file
+    return load_data_file(path)
+
+
 def build(source: Path, output: Path, *, reference: Path = DEFAULT_REF,
           css: Path = DEFAULT_CSS, html: bool = True, toc: bool = True,
           toc_depth: int = 2, toc_title: str = "目录", abstract_title: str = "摘要",
           cover_center: bool = True, force: bool = False, pandoc: str | None = None,
-          extra_args: list[str] | None = None, verbose: bool = False) -> dict:
+          extra_args: list[str] | None = None, verbose: bool = False,
+          finalize: Path | str | None = None,
+          finalize_context: Path | dict | None = None) -> dict:
     source, output = Path(source).resolve(), Path(output).resolve()
     if not source.is_file():
         fail(f"源文件不存在：{source}")
@@ -218,6 +233,24 @@ def build(source: Path, output: Path, *, reference: Path = DEFAULT_REF,
         info("[2/4] 版式后处理（封面居中 / 目录分页 / 表格通栏+列宽 / 灰表头居中）")
         layout = apply_layout(tmp_docx, cover_center=cover_center)
 
+        # 2b) 可选 Python 微调（默认不执行，不影响既有行为）
+        hook = finalize
+        if hook is None:
+            hook = (os.environ.get("PANDOC_FINALIZE") or "").strip() or None
+        fin_rep: dict | None = None
+        if hook:
+            info("[2b] Python 微调…")
+            try:
+                ctx = _resolve_finalize_context(finalize_context)
+            except Exception as e:  # noqa: BLE001
+                fail(f"无法读取 --finalize-context：{e}")
+            try:
+                fin_rep = run_finalize(tmp_docx, Path(hook), ctx)
+            except Exception as e:  # noqa: BLE001
+                fail(f"finalize 钩子失败：{type(e).__name__}: {e}")
+            if verbose and fin_rep:
+                info(f"      finalize: {fin_rep}")
+
         # 3) 校验
         info("[3/4] 校验 docx")
         rep = inspect(tmp_docx)
@@ -251,12 +284,15 @@ def build(source: Path, output: Path, *, reference: Path = DEFAULT_REF,
             build_preview_html(pandoc, source, out_html, css, meta, tmpdir, verbose)
             info(f"      HTML 预览：{out_html}")
         rep["layout"] = layout
+        if fin_rep is not None:
+            rep["finalize"] = fin_rep
         return rep
     finally:
         shutil.rmtree(tmpdir, ignore_errors=True)
 
 
 def main(argv: list[str] | None = None) -> None:
+    prefer_venv()
     _setup_console()
     ap = argparse.ArgumentParser(
         description="Markdown（含 HTML 合并表）→ DOCX。未识别的参数会原样传给 pandoc，"
@@ -278,6 +314,11 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--force", action="store_true", help="lint 有错误也继续构建")
     ap.add_argument("--pandoc", help="pandoc 可执行文件路径")
     ap.add_argument("-v", "--verbose", action="store_true", help="打印 pandoc 命令")
+    ap.add_argument("--finalize", type=Path, default=None,
+                    help="apply_layout 之后、校验之前运行的 Python 钩子（finalize(docx, context)）。"
+                         "也可用环境变量 PANDOC_FINALIZE")
+    ap.add_argument("--finalize-context", type=Path, default=None,
+                    help="传给钩子的 JSON/YAML 上下文")
     ap.set_defaults(html=True)
     args, extra = ap.parse_known_args(argv)
     bad = [a for a in extra if a.startswith("-o") or a.startswith("--output")]
@@ -285,10 +326,15 @@ def main(argv: list[str] | None = None) -> None:
         fail(f"不支持的参数：{bad}")
 
     out = args.output or args.source.with_suffix(".docx")
+    hook = args.finalize
+    if hook is None:
+        env_hook = (os.environ.get("PANDOC_FINALIZE") or "").strip()
+        hook = Path(env_hook) if env_hook else None
     build(args.source, out, reference=args.reference_doc, css=args.css, html=args.html,
           toc=not args.no_toc, toc_depth=args.toc_depth, toc_title=args.toc_title,
           abstract_title=args.abstract_title, cover_center=not args.no_cover_center,
-          force=args.force, pandoc=args.pandoc, extra_args=extra, verbose=args.verbose)
+          force=args.force, pandoc=args.pandoc, extra_args=extra, verbose=args.verbose,
+          finalize=hook, finalize_context=args.finalize_context)
 
 
 if __name__ == "__main__":

@@ -16,9 +16,10 @@
 
 ## 构建时做了什么
 
-1. lint 源文件（表格结构、缺空行、套话）
+1. lint 源文件（表格结构、缺空行、套话）。若从数据/模板出稿，先用 `render_md.py` / `render_and_build.py` 生成 `source.md`（见 [jinja-finalize.md](jinja-finalize.md)）
 2. pandoc 单次 MD→DOCX（YAML 由 pandoc 原生解析；`<table>` 由 Lua 过滤器转为原生表格；含 `--toc`）
 3. `apply_layout()`：封面分节居中 + 目录→正文分页 + 表格通栏 + 智能列宽／内边距 + 表头灰底居中；样式按名称解析 styleId，属性按 schema 顺序写入
+3b. （可选）`finalize` 钩子做增量 OOXML 微调（页眉文案等）；**不要**重做本步之前的版式工作，也不要用 python-docx 整篇另存
 4. `inspect_docx` 校验后原子写入
 
 ## Markdown 写法

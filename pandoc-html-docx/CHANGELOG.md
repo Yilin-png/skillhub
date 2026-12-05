@@ -1,5 +1,31 @@
 # 更新记录
 
+## 2026-11 Jinja2 渲染 + Python finalize 钩子
+
+在既有「单次 MD→DOCX + apply_layout」管线两端各加一步，**不**另开 MD→HTML→DOCX 路径，也**不**用 python-docx 整篇另存。
+
+推荐管线：
+
+```text
+data.yaml / JSON
+  → template.md.j2  --Jinja2--► source.md
+  → lint_md → pandoc + filters/html_tables.lua + reference.docx
+  → docx_layout.apply_layout
+  → 可选 finalize(docx) 钩子（增量 OOXML）
+  → inspect_docx → 原子写入
+```
+
+- 新增 `scripts/render_md.py`：`FileSystemLoader` + `StrictUndefined` + `autoescape=False`；过滤器 `e` / `cell` 用于 HTML 单元格转义；多份 `--data`（`.yaml`/`.yml`/`.json`）后写覆盖先写
+- 新增 `scripts/finalize.py`：仅从本地文件路径 `importlib` 加载钩子；无钩子时 no-op；钩子须幂等，且不得重做封面/目录分页/通栏/灰表头
+- `scripts/build.py` 在 `apply_layout` 之后、`inspect_docx` 之前识别 `--finalize` / 环境变量 `PANDOC_FINALIZE` 和 `--finalize-context`；未指定钩子时行为与原来完全一致
+- 新增 `scripts/render_and_build.py`：先渲染并把 `.md` 写在输出 docx 旁（同名 stem），再调用现有 `build.build()`
+- `scripts/build.ps1`：源文件以 `.j2` 结尾时改走 `render_and_build.py`；优先使用 skill 根目录 `.venv`
+- 依赖：`requirements.txt`（Jinja2、PyYAML）；脚本在存在 `.venv` 时优先用其中的 Python，缺依赖时提示 `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`
+- 示例：`examples/jinja/`（`memo.md.j2`、`data.yaml`、`finalize_header.py`）
+- 说明：`files/jinja-finalize.md`
+- 测试：渲染（含 StrictUndefined 与单元格转义）、finalize 钩子在 layout 之后执行、render_and_build 冒烟（无 pandoc 时跳过冒烟，单元测试始终跑）
+
+
 ## 2026-11 稳定性重构
 
 ### 发现并修复的问题

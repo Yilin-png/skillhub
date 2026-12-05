@@ -1,0 +1,29 @@
+---
+title: "{{ title }}"
+subtitle: "{{ subtitle }}"
+author: "{{ author }}"
+date: "{{ date }}"
+abstract: |
+  {{ abstract }}
+---
+
+# {{ section_title }}
+
+本文对照各事项的要点如下（示例数据，仅供演示管线）。
+
+<table class="mt-plain">
+  <thead>
+    <tr>
+      <th>事项</th>
+      <th>说明</th>
+    </tr>
+  </thead>
+  <tbody>
+{% for item in items %}
+    <tr>
+      <td>{{ item.name|e }}</td>
+      <td>{{ item.note|e }}</td>
+    </tr>
+{% endfor %}
+  </tbody>
+</table>

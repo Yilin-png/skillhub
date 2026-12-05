@@ -3,3 +3,4 @@ __pycache__/
 .build-*/
 *.failed.docx
 tests/out/
+.venv/

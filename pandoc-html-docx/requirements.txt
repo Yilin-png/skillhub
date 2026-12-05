@@ -1,0 +1,6 @@
+# Skill-root virtualenv:
+#   python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+# Scripts prefer .venv/bin/python (or .venv/Scripts/python.exe) when present.
+Jinja2==3.1.6
+MarkupSafe==3.0.4
+PyYAML==6.0.3
