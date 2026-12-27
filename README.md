@@ -6,6 +6,7 @@ Yilin 的 Agent Skills 仓库：从 Grok Bot 各助手收集、可复用的技�
 
 | Skill | 用途 |
 |-------|------|
+| [legal-doc-review](./legal-doc-review/) | 资深律师法律文件审阅、最小红线修订（OOXML Track Changes）与简洁批注（支持 M&T 审阅人去重与北京时间拟人时间戳） |
 | [legal-redact-jinja](./legal-redact-jinja/) | 中文法律文书脱敏为 Jinja2 模板 + 私有变量文件 |
 | [legal-source-research](./legal-source-research/) | 权威法律检索、官方原页面/原件独立拉取、无损页码抽取与引文逐字核验（含 Chrome Headless 抗 HTTPS 升级打印与底稿验真脚本） |
 | [pandoc-format-converter](./pandoc-format-converter/) | 中文法律/商务文书 → Pandoc Markdown → Word 样式映射 |
